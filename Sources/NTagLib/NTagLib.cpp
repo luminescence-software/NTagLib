@@ -714,6 +714,12 @@ namespace NTagLib
                 throw gcnew IOException(ResourceStrings::GetString("CannotWriteFile"));
         }
 
+        void VerifyWriteResult(bool success)
+        {
+            if (!success)
+                throw gcnew IOException(ResourceStrings::GetString("CannotWriteFile"));
+        }
+
         void ReadTags(String^ path)
         {
             if (!File::Exists(path))
@@ -812,7 +818,7 @@ namespace NTagLib
             file.setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
 
             file.strip(TagLib::FLAC::File::ID3v1 | TagLib::FLAC::File::ID3v2);
-            file.save();
+            VerifyWriteResult(file.save());
             return PropertyMapToArray(map);
         }
 
@@ -894,7 +900,7 @@ namespace NTagLib
                 }
             }
 
-            file.save(2, TagLib::File::StripTags::StripOthers, tagVersion, TagLib::File::DuplicateTags::DoNotDuplicate);
+            VerifyWriteResult(file.save(2, TagLib::File::StripTags::StripOthers, tagVersion, TagLib::File::DuplicateTags::DoNotDuplicate));
             return Enumerable::Empty<String^>();
         }
 
@@ -927,7 +933,7 @@ namespace NTagLib
             const TagLib::PropertyMap map = xiph->setProperties(GetPropertiesFromTags(tags));
             xiph->setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
 
-            file.save();
+            VerifyWriteResult(file.save());
             return PropertyMapToArray(map);
         }
 
@@ -961,7 +967,7 @@ namespace NTagLib
             const TagLib::PropertyMap map = xiph->setProperties(GetPropertiesFromTags(tags));
             xiph->setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
 
-            file.save();
+            VerifyWriteResult(file.save());
             return PropertyMapToArray(map);
         }
 
@@ -993,7 +999,7 @@ namespace NTagLib
             const TagLib::PropertyMap map = file.setProperties(GetPropertiesFromTags(tags));
             file.setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
 
-            file.save();
+            VerifyWriteResult(file.save());
             return PropertyMapToArray(map);
         }
 
@@ -1034,7 +1040,7 @@ namespace NTagLib
             const TagLib::PropertyMap map = file.setProperties(GetPropertiesFromTags(tags));
             file.setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
 
-            file.save();
+            VerifyWriteResult(file.save());
             return PropertyMapToArray(map);
         }
 
