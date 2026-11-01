@@ -48,6 +48,11 @@ namespace
         throw gcnew OutOfMemoryException();
     }
 
+    TagLib::FileName GetFileName(String^ path)
+    {
+        return TagLib::FileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
+    }
+
     array<String^>^ PropertyMapToArray(const TagLib::PropertyMap& properties)
     {
         if (properties.size() == 0)
@@ -99,8 +104,8 @@ namespace NTagLib
     private:
         static initonly ReadOnlyCollection<String^>^ types = Array::AsReadOnly(gcnew array<String^> {
             Other, FileIcon, OtherFileIcon, FrontCover, BackCover, LeafletPage, Media, LeadArtist,
-                Artist, Conductor, Band, Composer, Lyricist, RecordingLocation, DuringRecording, DuringPerformance,
-                MovieScreenCapture, ColouredFish, Illustration, BandLogo, PublisherLogo
+            Artist, Conductor, Band, Composer, Lyricist, RecordingLocation, DuringRecording, DuringPerformance,
+            MovieScreenCapture, ColouredFish, Illustration, BandLogo, PublisherLogo
         });
 
         static initonly HashSet<String^>^ typesLookup = gcnew HashSet<String^>(types, StringComparer::Ordinal);
@@ -771,7 +776,7 @@ namespace NTagLib
                 throw gcnew IOException(ResourceStrings::GetString("CannotWriteFile"));
         }
 
-        void VerifyWriteResult(bool success)
+        static void VerifyWriteResult(bool success)
         {
             if (!success)
                 throw gcnew IOException(ResourceStrings::GetString("CannotWriteFile"));
@@ -821,13 +826,33 @@ namespace NTagLib
                 throw gcnew InvalidFileFormatException(ResourceStrings::GetString("InvalidAudioFile"));
         }
 
+        void ReadFileData(const TagLib::File& file, bool readPictures)
+        {
+            ReadAudioProperties(file.audioProperties());
+            tags = GetTagsFromProperties(file.properties());
+            pictures = readPictures ? GetCoversFromComplexProperties(file.complexProperties(PICTURE_KEY)) : gcnew List<Picture^>();
+        }
+
+        TagLib::PropertyMap SetFileData(TagLib::File& file)
+        {
+            VerifyFile(file, true);
+            const auto rejected = file.setProperties(GetPropertiesFromTags(tags));
+            file.setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
+            return rejected;
+        }
+
+        IEnumerable<String^>^ WriteFileData(TagLib::File& file)
+        {
+            const auto rejected = SetFileData(file);
+            VerifyWriteResult(file.save());
+            return PropertyMapToArray(rejected);
+        }
+
         void ReadFlacFile(String^ path)
         {
             const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
 
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            TagLib::FLAC::File file(fileName, true, TagLib::AudioProperties::ReadStyle::Average);
+            TagLib::FLAC::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             codec = codecVersion = "FLAC";
@@ -840,24 +865,15 @@ namespace NTagLib
 
             const TagLib::FLAC::Properties* properties = file.audioProperties();
             bitsPerSample = properties->bitsPerSample(); // in bits
-            ReadAudioProperties(properties);
-            tags = GetTagsFromProperties(file.properties());
-            pictures = GetCoversFromComplexProperties(file.complexProperties(PICTURE_KEY));
+            ReadFileData(file, true);
         }
 
         IEnumerable<String^>^ WriteFlacFile()
         {
             const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
 
-            String^ path = fullPath;
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            TagLib::FLAC::File file(fileName, false);
-            VerifyFile(file, true);
-
-            TagLib::Ogg::XiphComment* xiph = file.xiphComment(true);
-            const TagLib::PropertyMap map = xiph->setProperties(GetPropertiesFromTags(tags));
-            file.setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
+            TagLib::FLAC::File file(GetFileName(fullPath), false);
+            const auto map = SetFileData(file);
 
             file.strip(TagLib::FLAC::File::ID3v1 | TagLib::FLAC::File::ID3v2);
             VerifyWriteResult(file.save());
@@ -868,26 +884,19 @@ namespace NTagLib
         {
             const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
 
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            const TagLib::MPEG::File file(fileName, true, TagLib::AudioProperties::ReadStyle::Average);
+            const TagLib::MPEG::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             codec = codecVersion = "MP3";
 
-            ReadAudioProperties(file.audioProperties());
-            tags = GetTagsFromProperties(file.properties());
-            pictures = file.hasID3v2Tag() ? GetCoversFromComplexProperties(file.complexProperties(PICTURE_KEY)) : gcnew List<Picture^>();
+            ReadFileData(file, file.hasID3v2Tag());
         }
 
         IEnumerable<String^>^ WriteMp3File()
         {
             const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
 
-            String^ path = fullPath;
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            TagLib::MPEG::File file(fileName, false);
+            TagLib::MPEG::File file(GetFileName(fullPath), false);
             VerifyFile(file, true);
 
             TagLib::ID3v2::Tag* id3 = file.ID3v2Tag(true);
@@ -952,9 +961,7 @@ namespace NTagLib
 
         void ReadOggFile(String^ path)
         {
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            const TagLib::Ogg::Vorbis::File file(fileName, true, TagLib::AudioProperties::ReadStyle::Average);
+            const TagLib::Ogg::Vorbis::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             const TagLib::Ogg::XiphComment* xiph = file.tag();
@@ -962,32 +969,12 @@ namespace NTagLib
             codecVersion = GetVorbisVersionFromVendor(vendor);
             codec = "Vorbis";
 
-            ReadAudioProperties(file.audioProperties());
-            tags = GetTagsFromProperties(file.properties());
-            pictures = GetCoversFromComplexProperties(file.complexProperties(PICTURE_KEY));
-        }
-
-        IEnumerable<String^>^ WriteOggFile()
-        {
-            String^ path = fullPath;
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            TagLib::Ogg::Vorbis::File file(fileName, false);
-            VerifyFile(file, true);
-
-            TagLib::Ogg::XiphComment* xiph = file.tag();
-            const TagLib::PropertyMap map = xiph->setProperties(GetPropertiesFromTags(tags));
-            xiph->setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
-
-            VerifyWriteResult(file.save());
-            return PropertyMapToArray(map);
+            ReadFileData(file, true);
         }
 
         void ReadOpusFile(String^ path)
         {
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            const TagLib::Ogg::Opus::File file(fileName, true, TagLib::AudioProperties::ReadStyle::Average);
+            const TagLib::Ogg::Opus::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             const TagLib::Ogg::XiphComment* xiph = file.tag();
@@ -996,32 +983,12 @@ namespace NTagLib
             codecVersion = endIndex != -1 ? vendor->Substring(0, endIndex)->Replace("libopus", "Opus") : "Opus";
             codec = "Opus";
 
-            ReadAudioProperties(file.audioProperties());
-            tags = GetTagsFromProperties(file.properties());
-            pictures = GetCoversFromComplexProperties(file.complexProperties(PICTURE_KEY));
-        }
-
-        IEnumerable<String^>^ WriteOpusFile()
-        {
-            String^ path = fullPath;
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            TagLib::Ogg::Opus::File file(fileName, false);
-            VerifyFile(file, true);
-
-            TagLib::Ogg::XiphComment* xiph = file.tag();
-            const TagLib::PropertyMap map = xiph->setProperties(GetPropertiesFromTags(tags));
-            xiph->setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
-
-            VerifyWriteResult(file.save());
-            return PropertyMapToArray(map);
+            ReadFileData(file, true);
         }
 
         void ReadWmaFile(String^ path)
         {
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            const TagLib::ASF::File file(fileName, true, TagLib::AudioProperties::ReadStyle::Average);
+            const TagLib::ASF::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             const TagLib::ASF::Properties* properties = file.audioProperties();
@@ -1029,31 +996,12 @@ namespace NTagLib
             codec = "WMA";
             bitsPerSample = properties->bitsPerSample(); // in bits
 
-            ReadAudioProperties(properties);
-            tags = GetTagsFromProperties(file.properties());
-            pictures = GetCoversFromComplexProperties(file.complexProperties(PICTURE_KEY));
-        }
-
-        IEnumerable<String^>^ WriteWmaFile()
-        {
-            String^ path = fullPath;
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            TagLib::ASF::File file(fileName, false);
-            VerifyFile(file, true);
-
-            const TagLib::PropertyMap map = file.setProperties(GetPropertiesFromTags(tags));
-            file.setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
-
-            VerifyWriteResult(file.save());
-            return PropertyMapToArray(map);
+            ReadFileData(file, true);
         }
 
         void ReadM4aFile(String^ path)
         {
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            const TagLib::MP4::File file(fileName, true, TagLib::AudioProperties::ReadStyle::Average);
+            const TagLib::MP4::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             const TagLib::MP4::Properties* properties = file.audioProperties();
@@ -1070,24 +1018,7 @@ namespace NTagLib
                 throw gcnew NotSupportedFileFormatException(ResourceStrings::GetString("FileFormatNotSupported"));
             }
 
-            ReadAudioProperties(properties);
-            tags = GetTagsFromProperties(file.properties());
-            pictures = GetCoversFromComplexProperties(file.complexProperties(PICTURE_KEY));
-        }
-
-        IEnumerable<String^>^ WriteM4aFile()
-        {
-            String^ path = fullPath;
-            const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
-
-            TagLib::MP4::File file(fileName, false);
-            VerifyFile(file, true);
-
-            const TagLib::PropertyMap map = file.setProperties(GetPropertiesFromTags(tags));
-            file.setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
-
-            VerifyWriteResult(file.save());
-            return PropertyMapToArray(map);
+            ReadFileData(file, true);
         }
 
     public:
@@ -1196,13 +1127,25 @@ namespace NTagLib
                 case AudioFileFormat::Flac:
                     return WriteFlacFile();
                 case AudioFileFormat::Ogg:
-                    return WriteOggFile();
+                {
+                    TagLib::Ogg::Vorbis::File file(GetFileName(fullPath), false);
+                    return WriteFileData(file);
+                }
                 case AudioFileFormat::Opus:
-                    return WriteOpusFile();
+                {
+                    TagLib::Ogg::Opus::File file(GetFileName(fullPath), false);
+                    return WriteFileData(file);
+                }
                 case AudioFileFormat::Wma:
-                    return WriteWmaFile();
+                {
+                    TagLib::ASF::File file(GetFileName(fullPath), false);
+                    return WriteFileData(file);
+                }
                 case AudioFileFormat::M4a:
-                    return WriteM4aFile();
+                {
+                    TagLib::MP4::File file(GetFileName(fullPath), false);
+                    return WriteFileData(file);
+                }
                 default:
                     throw gcnew NotSupportedFileFormatException(ResourceStrings::GetString("FileFormatNotSupported"));
                 }
