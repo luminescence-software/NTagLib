@@ -64,7 +64,7 @@ file paths are supplied.
 ```C#
 using NTagLib;
 
-// supports the following audio formats: MP3 (*.mp3), FLAC (*.flac), Opus (*.opus), Ogg Vorbis (*.ogg), WMA (*.wma) and AAC/ALAC (*.m4a)
+// supports the following audio formats: MP3 (*.mp3), FLAC (*.flac), Opus (*.opus), Ogg Vorbis (*.ogg), WMA (*.wma) and MP4 audio (*.m4a: AAC, ALAC, AC3, EAC3, FLAC, DTS, Opus)
 var tagger = new TaglibTagger(@"C:\MyFolder\MyAudioFile.flac");
 
 // getting technical informations

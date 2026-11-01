@@ -19,6 +19,10 @@
     <None Include="..\..\lib\vendor\taglib\tests\data\silence-1.wma" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\lib\vendor\taglib\tests\data\has-tags.m4a" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\lib\vendor\taglib\tests\data\empty_alac.m4a" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\ac3.m4a" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\eac3.m4a" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\flac.m4a" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\opus.m4a" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\lib\vendor\taglib\tests\data\correctness_gain_silent_output.opus" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

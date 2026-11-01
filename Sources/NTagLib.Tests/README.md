@@ -1,4 +1,4 @@
-# NTagLib tests
+﻿# NTagLib tests
 
 Build the solution in Visual Studio for x64, then run the tests with Test
 Explorer or the generated `NTagLib.Tests.exe`. The native TagLib library must
@@ -22,6 +22,7 @@ the original filenames:
 | `silence-1.wma` | WMA read/write path, audio-property mapping and rejected-property conversion |
 | `has-tags.m4a` | AAC label, MP4 read/write path, conversion of multiple covers and replacement by one cover |
 | `empty_alac.m4a` | The separate ALAC codec-label branch in NTagLib |
+| `ac3.m4a`, `eac3.m4a`, `flac.m4a`, `opus.m4a` | Separate MP4 codec-label branches in NTagLib |
 | `correctness_gain_silent_output.opus` | Opus read/write path |
 
 Round-trip tests use one file per supported format to verify tag and picture

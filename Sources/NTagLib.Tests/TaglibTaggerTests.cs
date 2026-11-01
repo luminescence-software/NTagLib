@@ -154,6 +154,20 @@ public class TaglibTaggerTests
    }
 
    [TestMethod]
+   [DataRow("has-tags.m4a", "AAC")]
+   [DataRow("empty_alac.m4a", "ALAC")]
+   [DataRow("ac3.m4a", "AC3")]
+   [DataRow("eac3.m4a", "EAC3")]
+   [DataRow("flac.m4a", "FLAC")]
+   [DataRow("opus.m4a", "Opus")]
+   public void M4aCodecsAreIdentified(string filename, string codec)
+   {
+      var tagger = new TaglibTagger(TestAudioFile.FixturePath(filename));
+      Assert.AreEqual(codec, tagger.Codec);
+      Assert.AreEqual(codec, tagger.CodecVersion);
+   }
+
+   [TestMethod]
    [DataRow("xing.mp3")]
    [DataRow("no-tags.flac")]
    public void InstanceEncodingIsPreservedOnReload(string filename)

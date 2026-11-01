@@ -417,7 +417,7 @@ namespace NTagLib
             case AudioFileFormat::Wma:
                 return "WMA (Windows Media Audio)";
             case AudioFileFormat::M4a:
-                return "AAC (Advanced Audio Coding) - ALAC (Apple Lossless Audio Codec)";
+                return "MP4 Audio (AAC, ALAC, AC3, EAC3, FLAC, DTS, Opus)";
             default:
                 throw gcnew ArgumentException("Unknown format.", "format");
             }
@@ -1059,7 +1059,22 @@ namespace NTagLib
             case TagLib::MP4::Properties::Codec::ALAC:
                 codec = codecVersion = "ALAC";
                 break;
-            case TagLib::MP4::Properties::Codec::Unknown:
+            case TagLib::MP4::Properties::Codec::AC3:
+                codec = codecVersion = "AC3";
+                break;
+            case TagLib::MP4::Properties::Codec::EAC3:
+                codec = codecVersion = "EAC3";
+                break;
+            case TagLib::MP4::Properties::Codec::FLAC:
+                codec = codecVersion = "FLAC";
+                break;
+            case TagLib::MP4::Properties::Codec::DTS:
+                codec = codecVersion = "DTS";
+                break;
+            case TagLib::MP4::Properties::Codec::Opus:
+                codec = codecVersion = "Opus";
+                break;
+            default:
                 throw gcnew NotSupportedFileFormatException(ResourceStrings::GetString("FileFormatNotSupported"));
             }
 
