@@ -46,6 +46,19 @@ root before configuring TagLib and building NTagLib. MSBuild also accepts
 `/p:VcpkgInstalledDir=...` and `/p:TagLibInstallDir=...` overrides. Without an
 override, NTagLib looks for vcpkg dependencies in `lib/vcpkg_installed`.
 
+## Reading tags from the command line
+
+`TagsReader` accepts one or more audio-file paths:
+
+```powershell
+.\Sources\TagsReader\bin\x64\Release\TagsReader.exe "C:\Music\track.flac" "C:\Music\track.mp3"
+```
+
+File-read errors are reported to standard error with the affected path, and
+processing continues with the remaining files. The exit code is `0` when all
+files are read successfully, `1` when at least one file fails, and `2` when no
+file paths are supplied.
+
 ## How to use the tagging API in C♯
 
 ```C#
@@ -90,7 +103,7 @@ pictures.Clear();
 byte[] bytes = File.ReadAllBytes(@"C:\MyFolder\MyCover.jpg");
 pictures.Add(new Picture(bytes, MimeTypes.JPEG, PictureTypes.FrontCover, String.Empty));
 
-tagger.Save(); // save changes
+tagger.SaveTags(); // save changes
 ```
 
 ## Licence

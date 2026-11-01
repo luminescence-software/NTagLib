@@ -7,21 +7,32 @@ namespace TagsReader;
 
 public class Program
 {
-   public static void Main(string[] args)
+   public static int Main(string[] args)
    {
       Console.OutputEncoding = Encoding.UTF8;
+      if (args.Length == 0)
+      {
+         Console.Error.WriteLine("Usage: TagsReader <audio-file> [<audio-file> ...]");
+         return 2;
+      }
 
-      Version taglibVersion = TaglibTagger.TagLibVersion;
-      Console.WriteLine(taglibVersion.ToString());
-
+      Console.WriteLine(TaglibTagger.TagLibVersion);
+      int exitCode = 0;
       foreach (string path in args)
       {
-         if (File.Exists(path))
+         try
          {
             ReadAudioFile(path);
             Console.WriteLine(new string('_', 40));
          }
+         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
+         {
+            Console.Error.WriteLine($"Cannot read '{path}': {exception.Message}");
+            exitCode = 1;
+         }
       }
+
+      return exitCode;
    }
 
    private static void ReadAudioFile(string path)
