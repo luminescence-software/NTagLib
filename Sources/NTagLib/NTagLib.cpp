@@ -779,6 +779,7 @@ namespace NTagLib
 
         void ReadTags(String^ path)
         {
+            path = Path::GetFullPath(path);
             if (!File::Exists(path))
                 throw gcnew FileNotFoundException(ResourceStrings::GetString("FileNotFound"), path);
 
@@ -1149,16 +1150,31 @@ namespace NTagLib
 
         void ReloadTags()
         {
-            ReadTags(fullPath);
+            ChangeSource(fullPath, true);
         }
 
         void ChangeSource(String^ newPath, bool reloadTags)
         {
+            newPath = Path::GetFullPath(newPath);
             if (AudioFileFormats::FromExtension(fullPath) != AudioFileFormats::FromExtension(newPath))
                 throw gcnew ArgumentException("Changing the extension of the source file is not allowed.", "newPath");
 
+            if (reloadTags)
+            {
+                // Read into a separate instance so a failed read leaves this one unchanged.
+                auto loaded = gcnew TaglibTagger(newPath, options);
+                codec = loaded->codec;
+                codecVersion = loaded->codecVersion;
+                channels = loaded->channels;
+                duration = loaded->duration;
+                bitrate = loaded->bitrate;
+                sampleRate = loaded->sampleRate;
+                bitsPerSample = loaded->bitsPerSample;
+                tags = loaded->tags;
+                pictures = loaded->pictures;
+            }
+
             fullPath = newPath;
-            if (reloadTags) ReloadTags();
         }
 
         IEnumerable<String^>^ SaveTags()
