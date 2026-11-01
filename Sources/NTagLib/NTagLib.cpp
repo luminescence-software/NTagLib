@@ -1182,25 +1182,38 @@ namespace NTagLib
             if (!File::Exists(fullPath))
                 throw gcnew FileNotFoundException(ResourceStrings::GetString("FileNotFound"), fullPath);
 
-            if ((File::GetAttributes(fullPath) & FileAttributes::ReadOnly) == FileAttributes::ReadOnly)
-                File::SetAttributes(fullPath, FileAttributes::Normal);
+            auto attributes = File::GetAttributes(fullPath);
+            const bool wasReadOnly = (attributes & FileAttributes::ReadOnly) == FileAttributes::ReadOnly;
+            if (wasReadOnly)
+                File::SetAttributes(fullPath, attributes & ~FileAttributes::ReadOnly);
 
-            switch (AudioFileFormats::FromExtension(fullPath))
+            try
             {
-            case AudioFileFormat::Mp3:
-                return WriteMp3File();
-            case AudioFileFormat::Flac:
-                return WriteFlacFile();
-            case AudioFileFormat::Ogg:
-                return WriteOggFile();
-            case AudioFileFormat::Opus:
-                return WriteOpusFile();
-            case AudioFileFormat::Wma:
-                return WriteWmaFile();
-            case AudioFileFormat::M4a:
-                return WriteM4aFile();
-            default:
-                throw gcnew NotSupportedFileFormatException(ResourceStrings::GetString("FileFormatNotSupported"));
+                switch (AudioFileFormats::FromExtension(fullPath))
+                {
+                case AudioFileFormat::Mp3:
+                    return WriteMp3File();
+                case AudioFileFormat::Flac:
+                    return WriteFlacFile();
+                case AudioFileFormat::Ogg:
+                    return WriteOggFile();
+                case AudioFileFormat::Opus:
+                    return WriteOpusFile();
+                case AudioFileFormat::Wma:
+                    return WriteWmaFile();
+                case AudioFileFormat::M4a:
+                    return WriteM4aFile();
+                default:
+                    throw gcnew NotSupportedFileFormatException(ResourceStrings::GetString("FileFormatNotSupported"));
+                }
+            }
+            finally
+            {
+                if (wasReadOnly)
+                {
+                    auto currentAttributes = File::GetAttributes(fullPath);
+                    File::SetAttributes(fullPath, currentAttributes | FileAttributes::ReadOnly);
+                }
             }
         }
 
