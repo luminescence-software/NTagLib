@@ -11,6 +11,41 @@ Here is a screenshot of that software:
 
 Feel free to fork the code and [contribute](https://guides.github.com/activities/contributing-to-open-source/) to NTagLib.
 
+## Building on Windows (x64)
+
+Use an x64 Developer PowerShell for Visual Studio with MSVC v145, C++/CLI
+support, the .NET 10 SDK, CMake and Ninja installed. Only Debug and Release
+for x64 are supported. Build settings are defined directly in each project.
+
+From the repository root, initialize TagLib and configure your vcpkg installation:
+
+```powershell
+git submodule update --init --recursive
+$env:VCPKG_ROOT = 'C:\Tools\vcpkg' # Replace with your vcpkg installation.
+$env:VCPKG_INSTALLED_DIR = Join-Path $PWD 'lib\vcpkg_installed'
+& "$env:VCPKG_ROOT\vcpkg.exe" install zlib utfcpp --triplet x64-windows-static-md "--x-install-root=$env:VCPKG_INSTALLED_DIR"
+Copy-Item lib/cmake/taglib/CMakePresets.json lib/vendor/taglib/CMakePresets.json
+
+foreach ($configuration in 'Debug', 'Release') {
+    cmake -S lib/vendor/taglib --preset "x64-$configuration"
+    cmake --build "lib/obj/taglib/x64-$configuration"
+    cmake --install "lib/obj/taglib/x64-$configuration"
+}
+
+MSBuild.exe Sources/NTagLib.sln /restore /m /p:Configuration=Debug /p:Platform=x64
+MSBuild.exe Sources/NTagLib.sln /restore /m /p:Configuration=Release /p:Platform=x64
+```
+
+CMake intermediates go to `lib/obj/taglib`; installed TagLib libraries go to
+`lib/bin/x64-Debug/taglib` and `lib/bin/x64-Release/taglib`. By default, project outputs and
+intermediates stay in each project's `bin/x64/<configuration>` and
+`obj` directories. These paths also work when building a project directly.
+
+To reuse dependencies elsewhere, set `VCPKG_INSTALLED_DIR` to that installation
+root before configuring TagLib and building NTagLib. MSBuild also accepts
+`/p:VcpkgInstalledDir=...` and `/p:TagLibInstallDir=...` overrides. Without an
+override, NTagLib looks for vcpkg dependencies in `lib/vcpkg_installed`.
+
 ## How to use the tagging API in C♯
 
 ```C#

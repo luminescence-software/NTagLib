@@ -1,4 +1,4 @@
-{
+﻿{
   "version": 2,
   "cmakeMinimumRequired": {
     "major": 3,
@@ -7,11 +7,10 @@
   },
   "configurePresets": [
     {
-      // https://docs.microsoft.com/en-us/cpp/build/cmake-presets-vs?view=msvc-160
       "name": "windows-default",
       "description": "Sets common settings for building taglib library",
       "generator": "Ninja",
-      "binaryDir": "D:/Temporaire/Development/IntermediateOutput/cmake/taglib/${presetName}",
+      "binaryDir": "${sourceDir}/../../obj/taglib/${presetName}",
       "architecture": {
         "value": "x64",
         "strategy": "external"
@@ -22,9 +21,9 @@
         "CMAKE_C_COMPILER": "cl",
         "CMAKE_CXX_COMPILER": "cl",
         "CMAKE_CXX_FLAGS": "/EHsc",
-        "CMAKE_TOOLCHAIN_FILE": "D:/Temporaire/Development/vcpkg/scripts/buildsystems/vcpkg.cmake", // vcpkg install utfcpp zlib --triplet x64-windows-static-md --x-install-root=E:\Home\Important\Development\Library\vcpkg_installed
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake", // & "$env:VCPKG_ROOT\vcpkg.exe" install utfcpp zlib --triplet x64-windows-static-md "--x-install-root=$env:VCPKG_INSTALLED_DIR"
         "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
-        "VCPKG_INSTALLED_DIR": "${sourceDir}/../../../../../Library/vcpkg_installed",
+        "VCPKG_INSTALLED_DIR": "$env{VCPKG_INSTALLED_DIR}",
         "BUILD_BINDINGS": "OFF",
         "BUILD_TESTING": "OFF"
       },
