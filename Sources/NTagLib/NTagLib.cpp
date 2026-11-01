@@ -786,6 +786,10 @@ namespace NTagLib
         {
             ArgumentNullException::ThrowIfNull(tag, "tag");
             ArgumentNullException::ThrowIfNull(values, "values");
+
+            if (tag->Length == 0)
+                throw gcnew ArgumentException("Tag name must not be empty.", "tag");
+
             for each (String^ value in values)
             {
                 if (value == nullptr)
@@ -799,6 +803,30 @@ namespace NTagLib
             {
                 if (!destination->Contains(value))
                     destination->Add(value);
+            }
+        }
+
+        void ValidatePendingChanges()
+        {
+            for each (auto tag in tags)
+            {
+                if (tag.Key->Length == 0)
+                    throw gcnew InvalidOperationException("Tag names must not be empty.");
+
+                if (tag.Value == nullptr)
+                    throw gcnew InvalidOperationException(String::Format("The value list for tag '{0}' is null.", tag.Key));
+
+                for each (String^ value in tag.Value)
+                {
+                    if (value == nullptr)
+                        throw gcnew InvalidOperationException(String::Format("The values for tag '{0}' contain a null entry.", tag.Key));
+                }
+            }
+
+            for (int i = 0; i < pictures->Count; ++i)
+            {
+                if (pictures[i] == nullptr)
+                    throw gcnew InvalidOperationException(String::Format("Picture at index {0} is null.", i));
             }
         }
 
@@ -1132,6 +1160,8 @@ namespace NTagLib
         {
             if (!File::Exists(fullPath))
                 throw gcnew FileNotFoundException(ResourceStrings::GetString("FileNotFound"), fullPath);
+
+            ValidatePendingChanges();
 
             auto attributes = File::GetAttributes(fullPath);
             const bool wasReadOnly = (attributes & FileAttributes::ReadOnly) == FileAttributes::ReadOnly;
