@@ -782,6 +782,26 @@ namespace NTagLib
                 throw gcnew IOException(ResourceStrings::GetString("CannotWriteFile"));
         }
 
+        static void ValidateTagValues(String^ tag, array<String^>^ values)
+        {
+            ArgumentNullException::ThrowIfNull(tag, "tag");
+            ArgumentNullException::ThrowIfNull(values, "values");
+            for each (String^ value in values)
+            {
+                if (value == nullptr)
+                    throw gcnew ArgumentException("Tag values must not contain null entries.", "values");
+            }
+        }
+
+        static void AppendDistinctValues(List<String^>^ destination, array<String^>^ values)
+        {
+            for each (String^ value in values)
+            {
+                if (!destination->Contains(value))
+                    destination->Add(value);
+            }
+        }
+
         void ReadTags(String^ path)
         {
             path = Path::GetFullPath(path);
@@ -1176,54 +1196,35 @@ namespace NTagLib
 
         void ReplaceTag(String^ tag, ...array<String^>^ values)
         {
-            RemoveTag(tag);
-            AddTag(tag, values);
+            ValidateTagValues(tag, values);
+            auto replacement = gcnew List<String^>(values->Length);
+            AppendDistinctValues(replacement, values);
+            tags[tag] = replacement;
         }
 
         void ReplaceTag(String^ tag, String^ value)
         {
-            RemoveTag(tag);
-            AddTag(tag, value);
+            ArgumentNullException::ThrowIfNull(value, "value");
+            ReplaceTag(tag, gcnew array<String^> { value });
         }
 
         void AddTag(String^ tag, ...array<String^>^ values)
         {
+            ValidateTagValues(tag, values);
             List<String^>^ tagValues;
-            if (tags->TryGetValue(tag, tagValues))
+            if (!tags->TryGetValue(tag, tagValues))
             {
-                for each (String^ value in values)
-                {
-                    if (!tagValues->Contains(value))
-                        tagValues->Add(value);
-                }
+                tagValues = gcnew List<String^>(values->Length);
+                tags->Add(tag, tagValues);
             }
-            else
-            {
-                auto newValues = gcnew List<String^>(values->Length);
-                for each (String^ value in values)
-                {
-                    if (!newValues->Contains(value))
-                        newValues->Add(value);
-                }
 
-                tags->Add(tag, newValues);
-            }
+            AppendDistinctValues(tagValues, values);
         }
 
         void AddTag(String^ tag, String^ value)
         {
-            List<String^>^ tagValues;
-            if (tags->TryGetValue(tag, tagValues))
-            {
-                if (!tagValues->Contains(value))
-                    tagValues->Add(value);
-            }
-            else
-            {
-                auto values = gcnew List<String^>();
-                values->Add(value);
-                tags->Add(tag, values);
-            }
+            ArgumentNullException::ThrowIfNull(value, "value");
+            AddTag(tag, gcnew array<String^> { value });
         }
     };
 

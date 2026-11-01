@@ -242,6 +242,81 @@ public class TaglibTaggerTests
       Assert.ThrowsExactly<ArgumentNullException>(() => new TaglibTagger("unused.mp3", null!));
    }
 
+   [TestMethod]
+   public void AddTagPreservesOrderAndRemovesDuplicates()
+   {
+      var tagger = new TaglibTagger(Path.Combine(TestAudioFilesDirectory, "flac.flac"));
+      tagger.Tags.Clear();
+      tagger.AddTag("artist", ["one", "two", "one"]);
+      var values = tagger.Tags[TagNameKey.Artist];
+      tagger.AddTag(TagNameKey.Artist, "two");
+      tagger.AddTag(TagNameKey.Artist, "three");
+      tagger.AddTag(TagNameKey.Artist, ["two", "THREE", "three", "", ""]);
+
+      Assert.AreSame(values, tagger.Tags[TagNameKey.Artist]);
+      Assert.AreSequenceEqual(["one", "two", "three", "THREE", ""], values);
+      Assert.HasCount(1, tagger.Tags);
+   }
+
+   [TestMethod]
+   public void ReplaceTagReplacesAndDeduplicatesValues()
+   {
+      var tagger = new TaglibTagger(Path.Combine(TestAudioFilesDirectory, "flac.flac"));
+      tagger.Tags.Clear();
+      tagger.AddTag(TagNameKey.Title, "old");
+      tagger.ReplaceTag("title", ["new", "new", "NEW", "next"]);
+      Assert.AreSequenceEqual(["new", "NEW", "next"], tagger.GetTagValues(TagNameKey.Title));
+
+      tagger.ReplaceTag(TagNameKey.Title, "last");
+      Assert.AreSequenceEqual(["last"], tagger.GetTagValues(TagNameKey.Title));
+      tagger.ReplaceTag(TagNameKey.Title, []);
+      Assert.IsTrue(tagger.Tags.ContainsKey(TagNameKey.Title));
+      Assert.IsEmpty(tagger.GetTagValues(TagNameKey.Title));
+   }
+
+   [TestMethod]
+   [DataRow(false)]
+   [DataRow(true)]
+   public void InvalidValuesPreserveExistingTag(bool replace)
+   {
+      var tagger = new TaglibTagger(Path.Combine(TestAudioFilesDirectory, "flac.flac"));
+      tagger.Tags.Clear();
+      tagger.AddTag(TagNameKey.Title, "original");
+      var originalValues = tagger.Tags[TagNameKey.Title];
+      void update(string[] values)
+      {
+         if (replace)
+            tagger.ReplaceTag(TagNameKey.Title, values);
+         else
+            tagger.AddTag(TagNameKey.Title, values);
+      }
+
+      Assert.ThrowsExactly<ArgumentNullException>(() => update(null!));
+      Assert.ThrowsExactly<ArgumentException>(() => update(["new", null!]));
+      if (replace)
+         Assert.ThrowsExactly<ArgumentNullException>(() => tagger.ReplaceTag(TagNameKey.Title, (string)null!));
+      else
+         Assert.ThrowsExactly<ArgumentNullException>(() => tagger.AddTag(TagNameKey.Title, (string)null!));
+
+      Assert.AreSame(originalValues, tagger.Tags[TagNameKey.Title]);
+      Assert.AreSequenceEqual(["original"], originalValues);
+      Assert.HasCount(1, tagger.Tags);
+   }
+
+   [TestMethod]
+   [DataRow(false)]
+   [DataRow(true)]
+   public void InvalidValuesDoNotCreateTag(bool replace)
+   {
+      var tagger = new TaglibTagger(Path.Combine(TestAudioFilesDirectory, "flac.flac"));
+      tagger.Tags.Clear();
+      if (replace)
+         Assert.ThrowsExactly<ArgumentException>(() => tagger.ReplaceTag(TagNameKey.Title, ["new", null!]));
+      else
+         Assert.ThrowsExactly<ArgumentException>(() => tagger.AddTag(TagNameKey.Title, ["new", null!]));
+      Assert.IsEmpty(tagger.Tags);
+   }
+
    private static string CreateLatin1AudioFile(string filename)
    {
       string path = WorkOnCopy(Path.Combine(TestAudioFilesDirectory, filename));
