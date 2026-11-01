@@ -34,7 +34,6 @@
 using namespace System;
 using namespace System::IO;
 using namespace System::Linq;
-using namespace System::Text;
 using namespace System::Collections::Generic;
 using namespace System::Collections::ObjectModel;
 using namespace System::Reflection;
@@ -308,6 +307,33 @@ namespace NTagLib
         int getCodepage() const { return codepage; }
     };
 
+    // TagLib's ID3 handlers are global, including those used by FLAC's legacy
+    // tags. Keep them installed and alive until the native file is destroyed.
+    class ID3StringHandlerScope final
+    {
+    private:
+        inline static SRWLOCK syncRoot = SRWLOCK_INIT;
+        const ID3StringHandler handler;
+
+    public:
+        ID3StringHandlerScope(int codepage, bool overrideEncoding) : handler(codepage)
+        {
+            AcquireSRWLockExclusive(&syncRoot);
+            TagLib::ID3v2::Tag::setLatin1StringHandler(overrideEncoding ? &handler : nullptr);
+            TagLib::ID3v1::Tag::setStringHandler(overrideEncoding ? &handler : nullptr);
+        }
+
+        ~ID3StringHandlerScope()
+        {
+            TagLib::ID3v2::Tag::setLatin1StringHandler(nullptr);
+            TagLib::ID3v1::Tag::setStringHandler(nullptr);
+            ReleaseSRWLockExclusive(&syncRoot);
+        }
+
+        ID3StringHandlerScope(const ID3StringHandlerScope&) = delete;
+        ID3StringHandlerScope& operator=(const ID3StringHandlerScope&) = delete;
+    };
+
     private ref class ResourceStrings abstract sealed
     {
     private:
@@ -393,19 +419,49 @@ namespace NTagLib
         }
     };
 
-    public ref class TaglibSettings abstract sealed
+    public ref class TaglibOptions sealed
     {
+    private:
+        initonly Id3Version minId3Version;
+        initonly Id3Version maxId3Version;
+        initonly bool overrideID3Latin1EncodingCodepage;
+        initonly int id3Latin1EncodingCodepage;
+        static initonly TaglibOptions^ defaultOptions = gcnew TaglibOptions();
+
     public:
-        static TaglibSettings()
+        TaglibOptions(Id3Version minId3Version, Id3Version maxId3Version, bool overrideID3Latin1EncodingCodepage, int id3Latin1EncodingCodepage)
         {
-            Encoding::RegisterProvider(CodePagesEncodingProvider::Instance);
-            ID3Latin1Encoding = Encoding::GetEncoding(0);
+            if (minId3Version != Id3Version::id3v23 && minId3Version != Id3Version::id3v24)
+                throw gcnew ArgumentOutOfRangeException("minId3Version");
+
+            if (maxId3Version != Id3Version::id3v23 && maxId3Version != Id3Version::id3v24)
+                throw gcnew ArgumentOutOfRangeException("maxId3Version");
+
+            if (minId3Version > maxId3Version)
+                throw gcnew ArgumentException("The minimum ID3 version must not exceed the maximum.", "minId3Version");
+
+            // Resolve the system default once so the instance keeps a concrete code page.
+            if (id3Latin1EncodingCodepage == 0)
+                id3Latin1EncodingCodepage = static_cast<int>(GetACP());
+
+            if (id3Latin1EncodingCodepage < 0 || !IsValidCodePage(static_cast<UINT>(id3Latin1EncodingCodepage)))
+                throw gcnew ArgumentOutOfRangeException("id3Latin1EncodingCodepage");
+
+            this->minId3Version = minId3Version;
+            this->maxId3Version = maxId3Version;
+            this->overrideID3Latin1EncodingCodepage = overrideID3Latin1EncodingCodepage;
+            this->id3Latin1EncodingCodepage = id3Latin1EncodingCodepage;
         }
 
-        static Id3Version MinId3Version = Id3Version::id3v23;
-        static Id3Version MaxId3Version = Id3Version::id3v24;
-        static bool OverrideID3Latin1EncodingCodepage = true;
-        static Encoding^ ID3Latin1Encoding;
+        TaglibOptions() : TaglibOptions(Id3Version::id3v23, Id3Version::id3v24, true, 0) {}
+        TaglibOptions(int id3Latin1EncodingCodepage) : TaglibOptions(Id3Version::id3v23, Id3Version::id3v24, true, id3Latin1EncodingCodepage) {}
+        TaglibOptions(Id3Version minId3Version, Id3Version maxId3Version) : TaglibOptions(minId3Version, maxId3Version, true, 0) {}
+
+        static property TaglibOptions^ Default { TaglibOptions^ get() { return defaultOptions; } }
+        property Id3Version MinId3Version { Id3Version get() { return minId3Version; } }
+        property Id3Version MaxId3Version { Id3Version get() { return maxId3Version; } }
+        property bool OverrideID3Latin1EncodingCodepage { bool get() { return overrideID3Latin1EncodingCodepage; } }
+        property int ID3Latin1EncodingCodepage { int get() { return id3Latin1EncodingCodepage; } }
     };
 
     public ref class TagNameKey abstract sealed
@@ -677,6 +733,7 @@ namespace NTagLib
     {
     private:
         String^ fullPath;
+        initonly TaglibOptions^ options;
 
         String^ codec;
         String^ codecVersion;
@@ -728,7 +785,7 @@ namespace NTagLib
             switch (AudioFileFormats::FromExtension(path))
             {
             case AudioFileFormat::Mp3:
-                ReadMp3FileCore(path);
+                ReadMp3File(path);
                 break;
             case AudioFileFormat::Flac:
                 ReadFlacFile(path);
@@ -763,28 +820,10 @@ namespace NTagLib
                 throw gcnew InvalidFileFormatException(ResourceStrings::GetString("InvalidAudioFile"));
         }
 
-        void ReadMp3FileCore(String^ path)
-        {
-            const ID3StringHandler id3StringHandler(TaglibSettings::ID3Latin1Encoding->CodePage); // id3StringHandler must be alive during the whole method scope
-            if (TaglibSettings::OverrideID3Latin1EncodingCodepage)
-            {
-                TagLib::ID3v2::Tag::setLatin1StringHandler(&id3StringHandler);
-                TagLib::ID3v1::Tag::setStringHandler(&id3StringHandler);
-            }
-
-            try
-            {
-                ReadMp3File(path);
-            }
-            finally
-            {
-                TagLib::ID3v2::Tag::setLatin1StringHandler(nullptr);
-                TagLib::ID3v1::Tag::setStringHandler(nullptr);
-            }
-        }
-
         void ReadFlacFile(String^ path)
         {
+            const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
+
             const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
 
             TagLib::FLAC::File file(fileName, true, TagLib::AudioProperties::ReadStyle::Average);
@@ -807,6 +846,8 @@ namespace NTagLib
 
         IEnumerable<String^>^ WriteFlacFile()
         {
+            const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
+
             String^ path = fullPath;
             const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
 
@@ -824,6 +865,8 @@ namespace NTagLib
 
         void ReadMp3File(String^ path)
         {
+            const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
+
             const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
 
             const TagLib::MPEG::File file(fileName, true, TagLib::AudioProperties::ReadStyle::Average);
@@ -838,6 +881,8 @@ namespace NTagLib
 
         IEnumerable<String^>^ WriteMp3File()
         {
+            const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
+
             String^ path = fullPath;
             const TagLib::FileName fileName(msclr::interop::marshal_as<std::wstring>(path).c_str());
 
@@ -850,8 +895,8 @@ namespace NTagLib
 
             auto tagVersion = static_cast<TagLib::ID3v2::Version>(id3->header()->majorVersion());
 
-            const auto minVersion = static_cast<TagLib::ID3v2::Version>(TaglibSettings::MinId3Version);
-            const auto maxVersion = static_cast<TagLib::ID3v2::Version>(TaglibSettings::MaxId3Version);
+            const auto minVersion = static_cast<TagLib::ID3v2::Version>(options->MinId3Version);
+            const auto maxVersion = static_cast<TagLib::ID3v2::Version>(options->MaxId3Version);
 
             if (tagVersion < minVersion)
                 tagVersion = minVersion;
@@ -1077,10 +1122,16 @@ namespace NTagLib
             s_vorbisVersionMap->Add(L"Xiph.Org libVorbis I 20200704 (Reducing Environment)", "Vorbis 1.3.7");
         }
 
-        TaglibTagger(String^ path)
+        TaglibTagger(String^ path) : TaglibTagger(path, TaglibOptions::Default) {}
+
+        TaglibTagger(String^ path, TaglibOptions^ options)
         {
+            ArgumentNullException::ThrowIfNull(options, "options");
+            this->options = options;
             ReadTags(path);
         }
+
+        property TaglibOptions^ Options { TaglibOptions^ get() { return options; } }
 
         property String^ Source { String^ get() { return fullPath; } }
         property String^ Codec { String^ get() { return codec; } }

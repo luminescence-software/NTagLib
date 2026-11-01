@@ -10,7 +10,6 @@ public class Program
    public static void Main(string[] args)
    {
       Console.OutputEncoding = Encoding.UTF8;
-      //TaglibSettings.ID3Latin1Encoding = Encoding.GetEncoding(1252);
 
       Version taglibVersion = TaglibTagger.TagLibVersion;
       Console.WriteLine(taglibVersion.ToString());
