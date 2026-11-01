@@ -106,6 +106,18 @@ pictures.Add(new Picture(bytes, MimeTypes.JPEG, PictureTypes.FrontCover, String.
 tagger.SaveTags(); // save changes
 ```
 
+### MP3 tag versions
+
+`TaglibOptions.MinId3Version` and `MaxId3Version` define the preferred ID3
+version range. `SaveTags()` preserves the existing version within that range,
+raising or lowering it to the nearest bound when necessary.
+
+`MaxId3Version` is a preference rather than a strict limit. Tags that require
+ID3v2.4 override it: ID3v2.4-only properties, multiple values for a property
+other than genre, or a genre outside the standard ID3v1 list. Multiple standard
+genres and distinct roles with one person per role remain compatible with
+ID3v2.3. These rules preserve tag values even when both bounds are ID3v2.3.
+
 ## Licence
 
 NTagLib is distributed under the same licensing conditions as [TagLib](https://github.com/taglib/taglib).

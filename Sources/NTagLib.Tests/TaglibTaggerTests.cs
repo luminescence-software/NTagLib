@@ -54,83 +54,57 @@ public class TaglibTaggerTests
    }
 
    [TestMethod]
-   [DataRow("artist")]
-   [DataRow("FAKE")]
-   public void MultipleTextValuesForceId3v24(string tag)
+   [DataRow(Id3Version.id3v23, Id3Version.id3v23, Id3Version.id3v23, Id3Version.id3v23)]
+   [DataRow(Id3Version.id3v23, Id3Version.id3v23, Id3Version.id3v24, Id3Version.id3v23)]
+   [DataRow(Id3Version.id3v23, Id3Version.id3v24, Id3Version.id3v24, Id3Version.id3v24)]
+   [DataRow(Id3Version.id3v24, Id3Version.id3v23, Id3Version.id3v23, Id3Version.id3v23)]
+   [DataRow(Id3Version.id3v24, Id3Version.id3v23, Id3Version.id3v24, Id3Version.id3v24)]
+   public void Id3VersionOptionsAreApplied(Id3Version initialVersion, Id3Version minimumVersion, Id3Version maximumVersion, Id3Version expectedVersion)
    {
       using var file = TestAudioFile.Copy("xing.mp3");
-      string path = file.FullPath;
+      var initial = new TaglibTagger(file.FullPath, new TaglibOptions(initialVersion, initialVersion));
+      initial.Tags.Clear();
+      initial.ReplaceTag(TagNameKey.Title, "single value");
+      initial.SaveTags();
+      Assert.AreEqual((int)initialVersion, ReadId3MajorVersion(file.FullPath));
 
-      var tagger = new TaglibTagger(path, new TaglibOptions(Id3Version.id3v23, Id3Version.id3v23));
-      tagger.Tags.Clear();
-      tagger.AddTag(tag, "value 1", "value 2");
+      var tagger = new TaglibTagger(file.FullPath, new TaglibOptions(minimumVersion, maximumVersion));
       tagger.SaveTags();
 
-      Assert.AreEqual(4, ReadId3MajorVersion(path));
-
-      tagger.ReloadTags();
-      Assert.IsTrue(tagger.Tags.TryGetValue(tag, out List<string>? values), $"Available tags: {String.Join(", ", tagger.Tags.Keys)}");
-      Assert.AreSequenceEqual(["value 1", "value 2"], values);
+      Assert.AreEqual((int)expectedVersion, ReadId3MajorVersion(file.FullPath));
    }
 
    [TestMethod]
-   public void MultipleGenresKeepId3v23()
+   [DataRow("artist", new[] { "value 1", "value 2" }, Id3Version.id3v24)]
+   [DataRow("FAKE", new[] { "value 1", "value 2" }, Id3Version.id3v24)]
+   [DataRow("GENRE", new[] { "Rock", "Pop" }, Id3Version.id3v23)]
+   [DataRow("GENRE", new[] { "Rock", "Custom genre" }, Id3Version.id3v24)]
+   [DataRow("DISCSUBTITLE", new[] { "value" }, Id3Version.id3v24)]
+   [DataRow("ENCODINGTIME", new[] { "value" }, Id3Version.id3v24)]
+   [DataRow("COMPOSERSORT", new[] { "value" }, Id3Version.id3v24)]
+   public void Id3VersionIsSelectedForTags(string tag, string[] values, Id3Version expectedVersion)
    {
       using var file = TestAudioFile.Copy("xing.mp3");
-      string path = file.FullPath;
-
-      var tagger = new TaglibTagger(path, new TaglibOptions(Id3Version.id3v23, Id3Version.id3v23));
+      var tagger = new TaglibTagger(file.FullPath, new TaglibOptions(Id3Version.id3v23, Id3Version.id3v23));
       tagger.Tags.Clear();
-      tagger.AddTag(TagNameKey.Genre, "Rock", "Pop");
+      tagger.AddTag(tag, values);
       tagger.SaveTags();
 
-      Assert.AreEqual(3, ReadId3MajorVersion(path));
-
-      tagger.ReloadTags();
-      Assert.IsTrue(tagger.Tags.TryGetValue(TagNameKey.Genre, out List<string>? values));
-      Assert.AreSequenceEqual(["Rock", "Pop"], values);
+      Assert.AreEqual((int)expectedVersion, ReadId3MajorVersion(file.FullPath));
    }
 
    [TestMethod]
    public void DistinctInvolvedRolesKeepId3v23()
    {
       using var file = TestAudioFile.Copy("xing.mp3");
-      string path = file.FullPath;
-
-      var tagger = new TaglibTagger(path, new TaglibOptions(Id3Version.id3v23, Id3Version.id3v23));
+      var tagger = new TaglibTagger(file.FullPath, new TaglibOptions(Id3Version.id3v23, Id3Version.id3v23));
       tagger.Tags.Clear();
       tagger.AddTag(TagNameKey.Arranger, "arranger");
       tagger.AddTag(TagNameKey.Producer, "producer");
       tagger.AddTag("PERFORMER:GUITAR", "performer");
       tagger.SaveTags();
 
-      Assert.AreEqual(3, ReadId3MajorVersion(path));
-
-      tagger.ReloadTags();
-      Assert.AreEqual("arranger", tagger.GetTagValues(TagNameKey.Arranger).Single());
-      Assert.AreEqual("producer", tagger.GetTagValues(TagNameKey.Producer).Single());
-      Assert.AreEqual("performer", tagger.GetTagValues("PERFORMER:GUITAR").Single());
-   }
-
-   [TestMethod]
-   [DataRow("DISCSUBTITLE")]
-   [DataRow("ENCODINGTIME")]
-   [DataRow("COMPOSERSORT")]
-   public void Id3v24OnlyTextFrameForcesId3v24WithOneValue(string tag)
-   {
-      using var file = TestAudioFile.Copy("xing.mp3");
-      string path = file.FullPath;
-
-      var tagger = new TaglibTagger(path, new TaglibOptions(Id3Version.id3v23, Id3Version.id3v23));
-      tagger.Tags.Clear();
-      tagger.AddTag(tag, "value");
-      tagger.SaveTags();
-
-      Assert.AreEqual(4, ReadId3MajorVersion(path));
-
-      tagger.ReloadTags();
-      Assert.IsTrue(tagger.Tags.TryGetValue(tag, out List<string>? values));
-      Assert.AreEqual("value", values.Single());
+      Assert.AreEqual(3, ReadId3MajorVersion(file.FullPath));
    }
 
    [TestMethod]
@@ -421,30 +395,6 @@ public class TaglibTaggerTests
       tagger.SaveTags();
       tagger.ReloadTags();
       Assert.AreEqual("pending title", tagger.GetTagValues(TagNameKey.Title).Single());
-   }
-
-   [TestMethod]
-   [DataRow(Id3Version.id3v23, Id3Version.id3v23, Id3Version.id3v23, 3)]
-   [DataRow(Id3Version.id3v23, Id3Version.id3v23, Id3Version.id3v24, 3)]
-   [DataRow(Id3Version.id3v23, Id3Version.id3v24, Id3Version.id3v24, 4)]
-   [DataRow(Id3Version.id3v24, Id3Version.id3v23, Id3Version.id3v23, 3)]
-   [DataRow(Id3Version.id3v24, Id3Version.id3v23, Id3Version.id3v24, 4)]
-   public void Id3VersionOptionsApplyToCompatibleTags(Id3Version initialVersion, Id3Version minimum, Id3Version preference, int expectedVersion)
-   {
-      using var file = TestAudioFile.Copy("xing.mp3");
-      var initial = new TaglibTagger(file.FullPath, new TaglibOptions(initialVersion, initialVersion));
-      initial.Tags.Clear();
-      initial.ReplaceTag(TagNameKey.Title, "initial title");
-      initial.SaveTags();
-      Assert.AreEqual((int)initialVersion, ReadId3MajorVersion(file.FullPath));
-
-      var tagger = new TaglibTagger(file.FullPath, new TaglibOptions(minimum, preference));
-      tagger.ReplaceTag(TagNameKey.Title, "single value");
-      tagger.SaveTags();
-
-      Assert.AreEqual(expectedVersion, ReadId3MajorVersion(file.FullPath));
-      tagger.ReloadTags();
-      Assert.AreEqual("single value", tagger.GetTagValues(TagNameKey.Title).Single());
    }
 
    private static TestAudioFile CreateLatin1AudioFile(string filename)

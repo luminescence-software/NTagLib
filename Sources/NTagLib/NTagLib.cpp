@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 
+#include <algorithm>
 #include <asffile.h>
 #include <asfproperties.h>
 #include <audioproperties.h>
@@ -937,6 +938,42 @@ namespace NTagLib
             ReadFileData(file, file.hasID3v2Tag());
         }
 
+        bool RequiresId3v24()
+        {
+            for each (String^ frame in TagNameKey::GetUnsupportedId3v23Frames())
+            {
+                if (tags->ContainsKey(frame))
+                    return true;
+            }
+
+            for each (auto tag in tags)
+            {
+                if (String::Equals(tag.Key, TagNameKey::Genre, StringComparison::OrdinalIgnoreCase))
+                {
+                    for each (String^ genre in tag.Value)
+                    {
+                        if (!s_id3v1GenresSet->Contains(genre))
+                            return true;
+                    }
+                }
+                // TCON can preserve multiple standard genres in ID3v2.3. Other
+                // multi-value properties require ID3v2.4, including multiple
+                // people assigned to the same IPLS role.
+                else if (tag.Value->Count > 1)
+                    return true;
+            }
+
+            return false;
+        }
+
+        TagLib::ID3v2::Version DetermineId3Version(TagLib::ID3v2::Version currentVersion)
+        {
+            const auto minVersion = static_cast<TagLib::ID3v2::Version>(options->MinId3Version);
+            const auto maxVersion = static_cast<TagLib::ID3v2::Version>(options->MaxId3Version);
+            const auto version = std::clamp(currentVersion, minVersion, maxVersion);
+            return version < TagLib::ID3v2::Version::v4 && RequiresId3v24() ? TagLib::ID3v2::Version::v4 : version;
+        }
+
         IEnumerable<String^>^ WriteMp3File()
         {
             const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
@@ -948,58 +985,7 @@ namespace NTagLib
             id3->setProperties(GetPropertiesFromTags(tags)); // ID3 implements the complete PropertyMap interface, so id3->setProperties() always returns an empty PropertyMap.
             id3->setComplexProperties(PICTURE_KEY, GetComplexPropertiesFromCovers(pictures));
 
-            auto tagVersion = static_cast<TagLib::ID3v2::Version>(id3->header()->majorVersion());
-
-            const auto minVersion = static_cast<TagLib::ID3v2::Version>(options->MinId3Version);
-            const auto maxVersion = static_cast<TagLib::ID3v2::Version>(options->MaxId3Version);
-
-            if (tagVersion < minVersion)
-                tagVersion = minVersion;
-
-            if (tagVersion > maxVersion)
-                tagVersion = maxVersion;
-
-            if (tagVersion < TagLib::ID3v2::Version::v4)
-            {
-                for each (String^ frame in TagNameKey::GetUnsupportedId3v23Frames())
-                {
-                    if (tags->ContainsKey(frame))
-                    {
-                        tagVersion = TagLib::ID3v2::Version::v4;
-                        break;
-                    }
-                }
-            }
-
-            if (tagVersion < TagLib::ID3v2::Version::v4)
-            {
-                for each (auto tag in tags)
-                {
-                    // TCON is the only ID3v2.3 frame used by TagLib that can preserve
-                    // multiple values of the same property. IPLS remains valid when
-                    // every role has a single value, but TagLib comma-joins multiple
-                    // people assigned to one role, so only that case requires ID3v2.4.
-                    if (tag.Value->Count > 1 && !String::Equals(tag.Key, TagNameKey::Genre, StringComparison::OrdinalIgnoreCase))
-                    {
-                        tagVersion = TagLib::ID3v2::Version::v4;
-                        break;
-                    }
-                }
-            }
-
-            List<String^>^ genres;
-            if (tagVersion < TagLib::ID3v2::Version::v4 && tags->TryGetValue(TagNameKey::Genre, genres))
-            {
-                for each (String^ genre in genres)
-                {
-                    if (!s_id3v1GenresSet->Contains(genre))
-                    {
-                        tagVersion = TagLib::ID3v2::Version::v4;
-                        break;
-                    }
-                }
-            }
-
+            const auto tagVersion = DetermineId3Version(static_cast<TagLib::ID3v2::Version>(id3->header()->majorVersion()));
             VerifyWriteResult(file.save(2, TagLib::File::StripTags::StripOthers, tagVersion, TagLib::File::DuplicateTags::DoNotDuplicate));
             return Enumerable::Empty<String^>();
         }

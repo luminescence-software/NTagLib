@@ -30,9 +30,13 @@ conversions. Audio-property assertions verify the managed field assignments
 and millisecond-to-TimeSpan conversion. MP4 picture assertions also check
 NTagLib's fallback type and description when those fields are absent.
 
-ID3 version tests prepare the initial version explicitly. Multi-value promotion
-uses a standard and an arbitrary property name, with separate checks for the
-genre exception, distinct roles, and NTagLib's ID3v2.4-only property table.
+ID3 selection tests group option bounds and tag requirements into data rows.
+Option tests prepare the initial version explicitly; tag cases cover standard
+and arbitrary properties, standard and custom genres, and NTagLib's ID3v2.4-only
+property table. A separate case covers distinct roles with one person per role.
+These tests assert the version written in the ID3 header; tag conversions are
+covered by the round-trip tests above.
+
 Failed-save tests cover the MP3 path, the common writer, and restoration of
 ReadOnly. Other attribute, validation and source-change tests exercise the
 corresponding NTagLib logic, including after failure.
