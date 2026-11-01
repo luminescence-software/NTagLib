@@ -668,16 +668,13 @@ namespace
     {
         auto tags = gcnew Dictionary<String^, List<String^>^>(properties.size(), StringComparer::OrdinalIgnoreCase);
 
-        for (auto it = properties.begin(); it != properties.end(); ++it)
+        for (const auto& [key, values] : properties)
         {
-            TagLib::String tag = it->first;
-            TagLib::StringList values = it->second;
+            auto managedValues = gcnew List<String^>(values.size());
+            for (const auto& value : values)
+                managedValues->Add(gcnew String(value.toCWString()));
 
-            auto ntag = gcnew String(tag.toCWString());
-            tags->Add(ntag, gcnew List<String^>(values.size()));
-
-            for (auto it2 = values.begin(); it2 != values.end(); ++it2)
-                tags[ntag]->Add(gcnew String(it2->toCWString()));
+            tags->Add(gcnew String(key.toCWString()), managedValues);
         }
 
         return tags;
