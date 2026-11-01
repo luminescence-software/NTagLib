@@ -1,0 +1,5 @@
+// Numeric placeholders for Visual Studio's browsing parser only.
+// Compilation uses the actual version macros from TagLib's headers.
+#define TAGLIB_MAJOR_VERSION 0
+#define TAGLIB_MINOR_VERSION 0
+#define TAGLIB_PATCH_VERSION 0
