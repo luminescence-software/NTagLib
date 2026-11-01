@@ -1,4 +1,4 @@
-﻿<Project Sdk="MSTest.Sdk/4.4.0">
+﻿<Project Sdk="MSTest.Sdk/4.5.2">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -11,4 +11,13 @@
     <ProjectReference Include="..\NTagLib\NTagLib.vcxproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\lib\vendor\taglib\tests\data\no-tags.flac" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\xing.mp3" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\empty.ogg" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\silence-1.wma" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\has-tags.m4a" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\empty_alac.m4a" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\lib\vendor\taglib\tests\data\correctness_gain_silent_output.opus" Link="TestData\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
