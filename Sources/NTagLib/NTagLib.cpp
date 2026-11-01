@@ -828,17 +828,17 @@ namespace NTagLib
 
             TagLib::FLAC::File file(fileName, true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
-            if (!file.hasXiphComment())
-                throw gcnew InvalidFileFormatException(ResourceStrings::GetString("InvalidAudioFile"));
+
+            codec = codecVersion = "FLAC";
+            if (const auto* xiph = file.xiphComment())
+            {
+                const auto parts = xiph->vendorID().split();
+                if (parts.size() > 2)
+                    codecVersion = "FLAC " + gcnew String(parts[2].toCWString());
+            }
 
             const TagLib::FLAC::Properties* properties = file.audioProperties();
-            const TagLib::Ogg::XiphComment* xiph = file.xiphComment();
-
-            TagLib::StringList buffer = xiph->vendorID().split();
-            codecVersion = buffer.size() > 2 ? "FLAC " + gcnew String(buffer[2].toCWString()) : "FLAC";
-            codec = "FLAC";
             bitsPerSample = properties->bitsPerSample(); // in bits
-
             ReadAudioProperties(properties);
             tags = GetTagsFromProperties(file.properties());
             pictures = GetCoversFromComplexProperties(file.complexProperties(PICTURE_KEY));
