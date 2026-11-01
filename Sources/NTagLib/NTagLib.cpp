@@ -78,6 +78,17 @@ namespace
         return buffer;
     }
 
+    template<std::size_t Size>
+    bool MatchesSignature(array<byte>^ data, int offset, const char (&signature)[Size])
+    {
+        constexpr int length = static_cast<int>(Size - 1);
+        if (data->Length - offset < length)
+            return false;
+
+        const pin_ptr<byte> bytes = &data[offset];
+        return memcmp(bytes, signature, length) == 0;
+    }
+
     TagLib::ByteVector ManagedArrayToByteVector(array<byte>^ data)
     {
         if (data->Length == 0)
@@ -147,6 +158,9 @@ namespace NTagLib
 
     public ref class MimeTypes abstract sealed
     {
+    private:
+        static initonly Dictionary<String^, String^>^ aliases = gcnew Dictionary<String^, String^>(StringComparer::OrdinalIgnoreCase);
+
     public:
         literal String^ JPEG = "image/jpeg";
         literal String^ PNG = "image/png";
@@ -156,88 +170,51 @@ namespace NTagLib
         literal String^ AVIF = "image/avif";
         literal String^ Unknown = "application/octet-stream";
 
+        static MimeTypes()
+        {
+            for each (String^ mimeType in gcnew array<String^> { JPEG, PNG, GIF, BMP, WebP, AVIF })
+            {
+                aliases->Add(mimeType, mimeType);
+                aliases->Add(mimeType->Substring(6), mimeType); // Bare format name, without "image/".
+            }
+
+            aliases->Add("jpg", JPEG);
+            aliases->Add("image/jpg", JPEG);
+            aliases->Add("image/pjpeg", JPEG);
+            aliases->Add("image/x-png", PNG);
+            aliases->Add("image/x-bmp", BMP);
+            aliases->Add("image/x-ms-bmp", BMP);
+        }
+
         static String^ Normalize(String^ mimeType, array<byte>^ data)
         {
             if (mimeType != nullptr)
             {
-                if (mimeType->Contains("jpg", StringComparison::OrdinalIgnoreCase) || mimeType->Contains("jpeg", StringComparison::OrdinalIgnoreCase))
-                    return JPEG;
-
-                if (mimeType->Contains("png", StringComparison::OrdinalIgnoreCase))
-                    return PNG;
-
-                if (mimeType->Contains("webp", StringComparison::OrdinalIgnoreCase))
-                    return WebP;
-
-                if (mimeType->Contains("avif", StringComparison::OrdinalIgnoreCase))
-                    return AVIF;
-
-                if (mimeType->Contains("gif", StringComparison::OrdinalIgnoreCase))
-                    return GIF;
-
-                if (mimeType->Contains("bmp", StringComparison::OrdinalIgnoreCase))
-                    return BMP;
+                const int separator = mimeType->IndexOf(';');
+                String^ name = (separator < 0 ? mimeType : mimeType->Substring(0, separator))->Trim();
+                String^ normalized;
+                if (aliases->TryGetValue(name, normalized))
+                    return normalized;
             }
 
-            if (data != nullptr)
-                return GetMimeTypeFromData(data);
-
-            return Unknown;
+            return data != nullptr ? GetMimeTypeFromData(data) : Unknown;
         }
 
         static String^ GetMimeTypeFromData(array<byte>^ data)
         {
-            // https://en.wikipedia.org/wiki/List_of_file_signatures
+            ArgumentNullException::ThrowIfNull(data, "data");
 
-            if (data->Length >= 3 &&
-                data[0] == 0xFF &&
-                data[1] == 0xD8 &&
-                data[2] == 0xFF)
+            if (MatchesSignature(data, 0, "\xFF\xD8\xFF"))
                 return JPEG;
-
-            if (data->Length >= 8 &&
-                data[0] == 0x89 &&
-                data[1] == 0x50 &&
-                data[2] == 0x4E &&
-                data[3] == 0x47 &&
-                data[4] == 0x0D &&
-                data[5] == 0x0A &&
-                data[6] == 0x1A &&
-                data[7] == 0x0A)
+            if (MatchesSignature(data, 0, "\x89PNG\r\n\x1A\n"))
                 return PNG;
-
-            if (data->Length >= 12 &&
-                data[0] == 0x52 &&
-                data[1] == 0x49 &&
-                data[2] == 0x46 &&
-                data[3] == 0x46 &&
-                data[8] == 0x57 &&
-                data[9] == 0x45 &&
-                data[10] == 0x42 &&
-                data[11] == 0x50)
+            if (MatchesSignature(data, 0, "RIFF") && MatchesSignature(data, 8, "WEBP"))
                 return WebP;
-
-            if (data->Length >= 12 &&
-                data[4] == 0x66 &&
-                data[5] == 0x74 &&
-                data[6] == 0x79 &&
-                data[7] == 0x70 &&
-                data[8] == 0x61 &&
-                data[9] == 0x76 &&
-                data[10] == 0x69 &&
-                data[11] == 0x66)
+            if (MatchesSignature(data, 4, "ftypavif"))
                 return AVIF;
-
-            if (data->Length >= 4 &&
-                data[0] == 0x47 &&
-                data[1] == 0x49 &&
-                data[2] == 0x46 &&
-                data[3] == 0x38)
+            if (MatchesSignature(data, 0, "GIF8"))
                 return GIF;
-
-            if (data->Length >= 2 &&
-                data[0] == 0x42 &&
-                data[1] == 0x4D)
+            if (MatchesSignature(data, 0, "BM"))
                 return BMP;
 
             return Unknown;

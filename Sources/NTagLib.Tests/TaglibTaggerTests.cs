@@ -136,7 +136,8 @@ public class TaglibTaggerTests
    [DataRow("opus.m4a", "Opus")]
    public void M4aCodecsAreIdentified(string filename, string codec)
    {
-      var tagger = new TaglibTagger(TestAudioFile.FixturePath(filename));
+      using var file = TestAudioFile.Copy(filename);
+      var tagger = new TaglibTagger(file.FullPath);
       Assert.AreEqual(codec, tagger.Codec);
       Assert.AreEqual(codec, tagger.CodecVersion);
    }

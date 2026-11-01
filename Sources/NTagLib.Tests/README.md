@@ -5,8 +5,9 @@ Explorer or the generated `NTagLib.Tests.exe`. The native TagLib library must
 be built first, as for NTagLib itself.
 
 Tests target behavior controlled by NTagLib's C++/CLI code: managed/native
-conversions, format dispatch, codec labels, ID3 version selection and encoding
-options, argument validation, source paths, and file-attribute handling.
+conversions, image signatures and MIME normalization, format dispatch, codec
+labels, ID3 version selection and encoding options, argument validation, source
+paths, and file-attribute handling.
 Variations handled entirely inside TagLib, such as MPEG headers and WMA
 compression modes, do not need additional cases in this suite.
 
@@ -29,6 +30,10 @@ Round-trip tests use one file per supported format to verify tag and picture
 conversions. Audio-property assertions verify the managed field assignments
 and millisecond-to-TimeSpan conversion. MP4 picture assertions also check
 NTagLib's fallback type and description when those fields are absent.
+
+MIME tests exercise NTagLib's signature checks and normalization directly,
+including truncated signatures, aliases, null arguments and declared-type
+precedence. They use in-memory byte arrays and require no audio files.
 
 ID3 selection tests group option bounds and tag requirements into data rows.
 Option tests prepare the initial version explicitly; tag cases cover standard
