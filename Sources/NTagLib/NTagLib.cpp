@@ -946,7 +946,7 @@ namespace NTagLib
             return version < TagLib::ID3v2::Version::v4 && RequiresId3v24() ? TagLib::ID3v2::Version::v4 : version;
         }
 
-        IEnumerable<String^>^ WriteMp3File()
+        void WriteMp3File()
         {
             const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
 
@@ -959,7 +959,6 @@ namespace NTagLib
 
             const auto tagVersion = DetermineId3Version(static_cast<TagLib::ID3v2::Version>(id3->header()->majorVersion()));
             VerifyWriteResult(file.save(2, TagLib::File::StripTags::StripOthers, tagVersion, TagLib::File::DuplicateTags::DoNotDuplicate));
-            return Enumerable::Empty<String^>();
         }
 
         void ReadOggFile(String^ path)
@@ -1146,50 +1145,54 @@ namespace NTagLib
 
             try
             {
-                try
+                IEnumerable<String^>^ rejected = Enumerable::Empty<String^>();
+                switch (AudioFileFormats::FromExtension(fullPath))
                 {
-                    switch (AudioFileFormats::FromExtension(fullPath))
-                    {
-                    case AudioFileFormat::Mp3:
-                        return WriteMp3File();
-                    case AudioFileFormat::Flac:
-                        return WriteFlacFile();
-                    case AudioFileFormat::Ogg:
-                    {
-                        TagLib::Ogg::Vorbis::File file(GetFileName(fullPath), false);
-                        return WriteFileData(file);
-                    }
-                    case AudioFileFormat::Opus:
-                    {
-                        TagLib::Ogg::Opus::File file(GetFileName(fullPath), false);
-                        return WriteFileData(file);
-                    }
-                    case AudioFileFormat::Wma:
-                    {
-                        TagLib::ASF::File file(GetFileName(fullPath), false);
-                        return WriteFileData(file);
-                    }
-                    case AudioFileFormat::M4a:
-                    {
-                        TagLib::MP4::File file(GetFileName(fullPath), false);
-                        return WriteFileData(file);
-                    }
-                    default:
-                        throw gcnew NotSupportedFileFormatException(ResourceStrings::GetString("FileFormatNotSupported"));
-                    }
-                }
-                catch (const std::bad_alloc&)
+                case AudioFileFormat::Mp3:
+                    WriteMp3File();
+                    break;
+                case AudioFileFormat::Flac:
+                    rejected = WriteFlacFile();
+                    break;
+                case AudioFileFormat::Ogg:
                 {
-                    throw gcnew OutOfMemoryException();
+                    TagLib::Ogg::Vorbis::File file(GetFileName(fullPath), false);
+                    rejected = WriteFileData(file);
+                    break;
                 }
-            }
-            finally
-            {
+                case AudioFileFormat::Opus:
+                {
+                    TagLib::Ogg::Opus::File file(GetFileName(fullPath), false);
+                    rejected = WriteFileData(file);
+                    break;
+                }
+                case AudioFileFormat::Wma:
+                {
+                    TagLib::ASF::File file(GetFileName(fullPath), false);
+                    rejected = WriteFileData(file);
+                    break;
+                }
+                case AudioFileFormat::M4a:
+                {
+                    TagLib::MP4::File file(GetFileName(fullPath), false);
+                    rejected = WriteFileData(file);
+                    break;
+                }
+                default:
+                    throw gcnew NotSupportedFileFormatException(ResourceStrings::GetString("FileFormatNotSupported"));
+                }
+
                 if (wasReadOnly)
                 {
                     auto currentAttributes = File::GetAttributes(fullPath);
                     File::SetAttributes(fullPath, currentAttributes | FileAttributes::ReadOnly);
                 }
+
+                return rejected;
+            }
+            catch (const std::bad_alloc&)
+            {
+                throw gcnew OutOfMemoryException();
             }
         }
 

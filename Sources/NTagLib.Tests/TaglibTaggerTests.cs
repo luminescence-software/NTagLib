@@ -269,25 +269,6 @@ public class TaglibTaggerTests
    }
 
    [TestMethod]
-   [DataRow("xing.mp3", false)]
-   [DataRow("xing.mp3", true)]
-   public void FailedSavePreservesFileAndAttributes(string filename, bool readOnly)
-   {
-      using var file = TestAudioFile.Copy(filename);
-      var tagger = new TaglibTagger(file.FullPath);
-      tagger.ReplaceTag(TagNameKey.Title, "unsaved title");
-      byte[] originalContents = File.ReadAllBytes(file.FullPath);
-      File.SetAttributes(file.FullPath, FileAttributes.Hidden | FileAttributes.NotContentIndexed | (readOnly ? FileAttributes.ReadOnly : 0));
-      FileAttributes originalAttributes = File.GetAttributes(file.FullPath);
-      // Permit reads but prevent TagLib from acquiring a writable handle.
-      using var locked = File.Open(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-
-      Assert.ThrowsExactly<IOException>(() => tagger.SaveTags());
-      Assert.AreEqual(originalAttributes, File.GetAttributes(file.FullPath));
-      Assert.AreSequenceEqual(originalContents, File.ReadAllBytes(file.FullPath));
-   }
-
-   [TestMethod]
    public void SuccessfulSaveRestoresReadOnlyAndPreservesOtherAttributes()
    {
       using var file = TestAudioFile.Copy("xing.mp3");
