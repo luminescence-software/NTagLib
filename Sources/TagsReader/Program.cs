@@ -43,7 +43,7 @@ public class Program
       Console.WriteLine($"Codec = {tagger.Codec}");
       Console.WriteLine($"Codec Version = {tagger.CodecVersion}");
       Console.WriteLine($"Bitrate = {tagger.Bitrate}");
-      Console.WriteLine($"Duration = {tagger.Duration} seconds");
+      Console.WriteLine($"Duration = {tagger.Duration.TotalSeconds} seconds");
       Console.WriteLine($"Sample rate = {tagger.SampleRate} Hertz");
       Console.WriteLine($"Channels = {tagger.Channels} channels");
       Console.WriteLine($"Bits per sample = {tagger.BitsPerSample} bits");

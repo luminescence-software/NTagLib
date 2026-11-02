@@ -92,16 +92,11 @@ namespace
     TagLib::ByteVector ManagedArrayToByteVector(array<byte>^ data)
     {
         if (data->Length == 0)
-        {
-            TagLib::ByteVector buffer;
-            return buffer;
-        }
+            return TagLib::ByteVector();
 
-        const pin_ptr<byte> p = &data[0];
-        unsigned char* pby = p;
-        const char* pch = reinterpret_cast<char*>(pby);
-        TagLib::ByteVector buffer(pch, data->Length);
-        return buffer;
+        const pin_ptr<byte> pinned = &data[0];
+        const byte* bytes = pinned;
+        return TagLib::ByteVector(reinterpret_cast<const char*>(bytes), data->Length);
     }
 
 #pragma endregion
@@ -759,11 +754,8 @@ namespace NTagLib
 
         static void ValidateTagValues(String^ tag, array<String^>^ values)
         {
-            ArgumentNullException::ThrowIfNull(tag, "tag");
+            ArgumentNullException::ThrowIfNullOrEmpty(tag, "tag");
             ArgumentNullException::ThrowIfNull(values, "values");
-
-            if (tag->Length == 0)
-                throw gcnew ArgumentException("Tag name must not be empty.", "tag");
 
             for each (String^ value in values)
             {
