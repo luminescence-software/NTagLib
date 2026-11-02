@@ -15,12 +15,13 @@
 #include <mpegfile.h>
 #include <msclr/marshal.h>
 #include <msclr/marshal_cppstd.h>
-#include <new>
 #include <opusfile.h>
 #include <string>
 #include <string.h>
 #include <taglib.h>
 #include <tbytevector.h>
+#include <tcharset.h>
+#include <tfilestream.h>
 #include <tfile.h>
 #include <tiostream.h>
 #include <tlist.h>
@@ -256,57 +257,104 @@ namespace NTagLib
 
 #pragma region Helper classes
 
-    class ID3StringHandler final : public TagLib::ID3v2::Latin1StringHandler, public TagLib::ID3v1::StringHandler
+#pragma managed(push, off)
+
+    struct ID3EncodingContext
+    {
+        int codepage;
+        bool overrideEncoding;
+    };
+
+    // Native objects and their decoding stay on this thread for the entire scope.
+    class ID3EncodingScope final
     {
     private:
-        int codepage;
-
-        static std::wstring ConvertEncoding(const char* data, unsigned int size, int codepage)
-        {
-            std::wstring utf16;
-            const int utf16Length = MultiByteToWideChar(codepage, 0, data, size, nullptr, 0);
-            utf16.resize(utf16Length);
-            MultiByteToWideChar(codepage, 0, data, size, &utf16[0], utf16Length);
-            return utf16;
-        }
+        inline static thread_local const ID3EncodingContext* current = nullptr;
+        const ID3EncodingContext context;
+        const ID3EncodingContext* const previous;
 
     public:
-        explicit ID3StringHandler(int cp = 0) : codepage(cp) {}
+        ID3EncodingScope(int codepage, bool overrideEncoding) : context{codepage, overrideEncoding}, previous(current)
+        {
+            current = &context;
+        }
 
+        ~ID3EncodingScope() { current = previous; }
+        static const ID3EncodingContext* Current() { return current; }
+
+        ID3EncodingScope(const ID3EncodingScope&) = delete;
+        ID3EncodingScope& operator=(const ID3EncodingScope&) = delete;
+    };
+
+    static TagLib::String DecodeId3String(const TagLib::ByteVector& data, int codepage)
+    {
+        if (data.isEmpty())
+            return {};
+
+        const int length = MultiByteToWideChar(codepage, 0, data.data(), data.size(), nullptr, 0);
+        if (length == 0)
+            return {};
+
+        std::wstring utf16(length, L'\0');
+        if (MultiByteToWideChar(codepage, 0, data.data(), data.size(), utf16.data(), length) == 0)
+            return {};
+
+        return TagLib::String(utf16);
+    }
+
+    static TagLib::Charset::Type DefaultId3v1Charset()
+    {
+        const auto codepage = TagLib::ID3v1::Tag::assumedCodePage();
+        return codepage == 0 ? TagLib::Charset::Type::Latin1 :
+            TagLib::Charset::typeForCodePage(codepage).value_or(TagLib::Charset::Type::Latin1);
+    }
+
+    class ID3v1ContextHandler final : public TagLib::ID3v1::StringHandler
+    {
+    public:
         TagLib::String parse(const TagLib::ByteVector& data) const override
         {
-            return ConvertEncoding(data.data(), data.size(), codepage);
+            const auto* context = ID3EncodingScope::Current();
+            if (context != nullptr && context->overrideEncoding)
+                return DecodeId3String(data, context->codepage);
+
+            // A permanent handler bypasses TagLib's native fallback, so preserve it here.
+            return TagLib::Charset::decode(data, DefaultId3v1Charset()).stripWhiteSpace();
         }
 
-        int getCodepage() const { return codepage; }
+        TagLib::ByteVector render(const TagLib::String& value) const override
+        {
+            // should never be called in current implementation of NTagLib which removes ID3v1 metatdata from MP3 and FLAC files
+            const auto* context = ID3EncodingScope::Current();
+            if (context != nullptr && context->overrideEncoding)
+                return TagLib::ID3v1::StringHandler::render(value);
+
+            return TagLib::Charset::encode(value, DefaultId3v1Charset());
+        }
     };
 
-    // TagLib's ID3 handlers are global, including those used by FLAC's legacy
-    // tags. Keep them installed and alive until the native file is destroyed.
-    class ID3StringHandlerScope final
+    class ID3v2ContextHandler final : public TagLib::ID3v2::Latin1StringHandler
     {
-    private:
-        inline static SRWLOCK syncRoot = SRWLOCK_INIT;
-        const ID3StringHandler handler;
-
     public:
-        ID3StringHandlerScope(int codepage, bool overrideEncoding) : handler(codepage)
+        TagLib::String parse(const TagLib::ByteVector& data) const override
         {
-            AcquireSRWLockExclusive(&syncRoot);
-            TagLib::ID3v2::Tag::setLatin1StringHandler(overrideEncoding ? &handler : nullptr);
-            TagLib::ID3v1::Tag::setStringHandler(overrideEncoding ? &handler : nullptr);
+            const auto* context = ID3EncodingScope::Current();
+            return context != nullptr && context->overrideEncoding ?
+                DecodeId3String(data, context->codepage) : TagLib::ID3v2::Latin1StringHandler::parse(data);
         }
-
-        ~ID3StringHandlerScope()
-        {
-            TagLib::ID3v2::Tag::setLatin1StringHandler(nullptr);
-            TagLib::ID3v1::Tag::setStringHandler(nullptr);
-            ReleaseSRWLockExclusive(&syncRoot);
-        }
-
-        ID3StringHandlerScope(const ID3StringHandlerScope&) = delete;
-        ID3StringHandlerScope& operator=(const ID3StringHandlerScope&) = delete;
     };
+
+    static void InitializeId3StringHandlers()
+    {
+        // Called once by TaglibTagger's type initializer, before any file operation.
+        // Their DLL lifetime keeps the global pointers valid for every worker thread.
+        static const ID3v1ContextHandler id3v1;
+        static const ID3v2ContextHandler id3v2;
+        TagLib::ID3v1::Tag::setStringHandler(&id3v1);
+        TagLib::ID3v2::Tag::setLatin1StringHandler(&id3v2);
+    }
+
+#pragma managed(pop)
 
     private ref class ResourceStrings abstract sealed
     {
@@ -585,7 +633,7 @@ namespace NTagLib
     };
 
     [AttributeUsage(AttributeTargets::Class, AllowMultiple = true)]
-        public ref class FileFormatAttribute sealed : Attribute
+    public ref class FileFormatAttribute sealed : Attribute
     {
     private:
         initonly AudioFileFormat _format;
@@ -602,14 +650,14 @@ namespace NTagLib
 
     // FileFormatException has been moved from System.IO.dll to System.IO.Packaging.dll, and is no longer .NET built-in.
     [Serializable]
-        public ref class InvalidFileFormatException : /*File*/FormatException
+    public ref class InvalidFileFormatException : /*File*/FormatException
     {
     public:
         InvalidFileFormatException(String^ message) : FormatException(message) {}
     };
 
     [Serializable]
-        public ref class NotSupportedFileFormatException : /*File*/FormatException
+    public ref class NotSupportedFileFormatException : /*File*/FormatException
     {
     public:
         NotSupportedFileFormatException(String^ message) : FormatException(message) {}
@@ -868,9 +916,10 @@ namespace NTagLib
 
         void ReadFlacFile(String^ path)
         {
-            const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
+            const ID3EncodingScope encodingScope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
 
-            TagLib::FLAC::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
+            TagLib::FileStream stream(GetFileName(path), true);
+            TagLib::FLAC::File file(&stream, true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             codec = codecVersion = "FLAC";
@@ -888,7 +937,7 @@ namespace NTagLib
 
         IEnumerable<String^>^ WriteFlacFile()
         {
-            const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
+            const ID3EncodingScope encodingScope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
 
             TagLib::FLAC::File file(GetFileName(fullPath), false);
             const auto map = SetFileData(file);
@@ -900,9 +949,10 @@ namespace NTagLib
 
         void ReadMp3File(String^ path)
         {
-            const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
+            const ID3EncodingScope encodingScope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
 
-            const TagLib::MPEG::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
+            TagLib::FileStream stream(GetFileName(path), true);
+            const TagLib::MPEG::File file(&stream, true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             codec = codecVersion = "MP3";
@@ -948,7 +998,7 @@ namespace NTagLib
 
         void WriteMp3File()
         {
-            const ID3StringHandlerScope id3Scope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
+            const ID3EncodingScope encodingScope(options->ID3Latin1EncodingCodepage, options->OverrideID3Latin1EncodingCodepage);
 
             TagLib::MPEG::File file(GetFileName(fullPath), false);
             VerifyFile(file, true);
@@ -963,7 +1013,8 @@ namespace NTagLib
 
         void ReadOggFile(String^ path)
         {
-            const TagLib::Ogg::Vorbis::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
+            TagLib::FileStream stream(GetFileName(path), true);
+            const TagLib::Ogg::Vorbis::File file(&stream, true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             const TagLib::Ogg::XiphComment* xiph = file.tag();
@@ -976,7 +1027,8 @@ namespace NTagLib
 
         void ReadOpusFile(String^ path)
         {
-            const TagLib::Ogg::Opus::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
+            TagLib::FileStream stream(GetFileName(path), true);
+            const TagLib::Ogg::Opus::File file(&stream, true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             const TagLib::Ogg::XiphComment* xiph = file.tag();
@@ -990,7 +1042,8 @@ namespace NTagLib
 
         void ReadWmaFile(String^ path)
         {
-            const TagLib::ASF::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
+            TagLib::FileStream stream(GetFileName(path), true);
+            const TagLib::ASF::File file(&stream, true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             const TagLib::ASF::Properties* properties = file.audioProperties();
@@ -1003,7 +1056,8 @@ namespace NTagLib
 
         void ReadM4aFile(String^ path)
         {
-            const TagLib::MP4::File file(GetFileName(path), true, TagLib::AudioProperties::ReadStyle::Average);
+            TagLib::FileStream stream(GetFileName(path), true);
+            const TagLib::MP4::File file(&stream, true, TagLib::AudioProperties::ReadStyle::Average);
             VerifyFile(file, false);
 
             const TagLib::MP4::Properties* properties = file.audioProperties();
@@ -1041,6 +1095,8 @@ namespace NTagLib
     public:
         static TaglibTagger()
         {
+            InitializeId3StringHandlers();
+
             s_id3v1GenresSet = gcnew HashSet<String^>(ID3v1GenresCollection::GetAllGenres(), StringComparer::Ordinal);
 
             // https://gitlab.xiph.org/xiph/vorbis/-/blob/master/CHANGES
@@ -1069,7 +1125,7 @@ namespace NTagLib
             s_vorbisVersionMap->Add(L"Xiph.Org libVorbis I 20200704 (Reducing Environment)", "Vorbis 1.3.7");
         }
 
-        TaglibTagger(String^ path) : TaglibTagger(path, TaglibOptions::Default) {}
+        TaglibTagger(String^ path) : TaglibTagger(path, TaglibOptions::Default) { }
 
         TaglibTagger(String^ path, TaglibOptions^ options)
         {

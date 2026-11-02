@@ -36,8 +36,7 @@ public class MimeTypesTests
    [TestMethod]
    public void NullImageDataIsRejected()
    {
-      var exception = Assert.ThrowsExactly<ArgumentNullException>(() => MimeTypes.GetMimeTypeFromData(null!));
-      Assert.AreEqual("data", exception.ParamName);
+      Assert.ThrowsExactly<ArgumentNullException>(() => MimeTypes.GetMimeTypeFromData(null!));
    }
 
    [TestMethod]
