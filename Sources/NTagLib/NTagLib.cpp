@@ -31,6 +31,7 @@
 #include <vorbisfile.h>
 #include <windows.h>
 #include <xiphcomment.h>
+#include <exception>
 
 using namespace System;
 using namespace System::IO;
@@ -43,11 +44,6 @@ using namespace System::Resources;
 namespace
 {
 #pragma region Interop functions
-
-    void throw_out_of_memory_exception()
-    {
-        throw gcnew OutOfMemoryException();
-    }
 
     TagLib::FileName GetFileName(String^ path)
     {
@@ -565,9 +561,16 @@ namespace NTagLib
     public:
         ID3v1GenresCollection(bool sort)
         {
-            TagLib::StringList genres = TagLib::ID3v1::genreList();
-            for each (auto genre in genres)
-                Add(gcnew String(genre.toCWString()));
+            try
+            {
+                TagLib::StringList genres = TagLib::ID3v1::genreList();
+                for each (auto genre in genres)
+                    Add(gcnew String(genre.toCWString()));
+            }
+            catch (const std::bad_alloc&)
+            {
+                throw gcnew OutOfMemoryException();
+            }
 
             if (sort)
                 Sort();
@@ -1039,8 +1042,6 @@ namespace NTagLib
     public:
         static TaglibTagger()
         {
-            std::set_new_handler(throw_out_of_memory_exception);
-
             s_id3v1GenresSet = gcnew HashSet<String^>(ID3v1GenresCollection::GetAllGenres(), StringComparer::Ordinal);
 
             // https://gitlab.xiph.org/xiph/vorbis/-/blob/master/CHANGES
@@ -1075,7 +1076,15 @@ namespace NTagLib
         {
             ArgumentNullException::ThrowIfNull(options, "options");
             this->options = options;
-            ReadTags(path);
+
+            try
+            {
+                ReadTags(path);
+            }
+            catch (const std::bad_alloc&)
+            {
+                throw gcnew OutOfMemoryException();
+            }
         }
 
         property TaglibOptions^ Options { TaglibOptions^ get() { return options; } }
@@ -1137,34 +1146,41 @@ namespace NTagLib
 
             try
             {
-                switch (AudioFileFormats::FromExtension(fullPath))
+                try
                 {
-                case AudioFileFormat::Mp3:
-                    return WriteMp3File();
-                case AudioFileFormat::Flac:
-                    return WriteFlacFile();
-                case AudioFileFormat::Ogg:
-                {
-                    TagLib::Ogg::Vorbis::File file(GetFileName(fullPath), false);
-                    return WriteFileData(file);
+                    switch (AudioFileFormats::FromExtension(fullPath))
+                    {
+                    case AudioFileFormat::Mp3:
+                        return WriteMp3File();
+                    case AudioFileFormat::Flac:
+                        return WriteFlacFile();
+                    case AudioFileFormat::Ogg:
+                    {
+                        TagLib::Ogg::Vorbis::File file(GetFileName(fullPath), false);
+                        return WriteFileData(file);
+                    }
+                    case AudioFileFormat::Opus:
+                    {
+                        TagLib::Ogg::Opus::File file(GetFileName(fullPath), false);
+                        return WriteFileData(file);
+                    }
+                    case AudioFileFormat::Wma:
+                    {
+                        TagLib::ASF::File file(GetFileName(fullPath), false);
+                        return WriteFileData(file);
+                    }
+                    case AudioFileFormat::M4a:
+                    {
+                        TagLib::MP4::File file(GetFileName(fullPath), false);
+                        return WriteFileData(file);
+                    }
+                    default:
+                        throw gcnew NotSupportedFileFormatException(ResourceStrings::GetString("FileFormatNotSupported"));
+                    }
                 }
-                case AudioFileFormat::Opus:
+                catch (const std::bad_alloc&)
                 {
-                    TagLib::Ogg::Opus::File file(GetFileName(fullPath), false);
-                    return WriteFileData(file);
-                }
-                case AudioFileFormat::Wma:
-                {
-                    TagLib::ASF::File file(GetFileName(fullPath), false);
-                    return WriteFileData(file);
-                }
-                case AudioFileFormat::M4a:
-                {
-                    TagLib::MP4::File file(GetFileName(fullPath), false);
-                    return WriteFileData(file);
-                }
-                default:
-                    throw gcnew NotSupportedFileFormatException(ResourceStrings::GetString("FileFormatNotSupported"));
+                    throw gcnew OutOfMemoryException();
                 }
             }
             finally
